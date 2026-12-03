@@ -3,8 +3,12 @@
 import argparse
 from getpass import getpass
 import json
+from pathlib import Path
+import sys
 
 from .certificates import create_test_pki, inspect_certificate, validate_output_dir
+from .signer import SigningError, sign_pdf
+from .verifier import verify_pdf
 
 
 def _read_password(label: str, parser: argparse.ArgumentParser) -> str:
@@ -26,6 +30,15 @@ def main(argv=None) -> int:
     cert_commands = cert.add_subparsers(dest="cert_command", required=True)
     inspect = cert_commands.add_parser("inspect", help="Display public X.509 details")
     inspect.add_argument("certificate", help="PEM public certificate path")
+    sign = commands.add_parser("sign", help="Digitally sign one unsigned PDF")
+    sign.add_argument("--input", required=True)
+    sign.add_argument("--output", required=True)
+    sign.add_argument("--key", required=True, help="Encrypted signer PKCS#8 PEM")
+    sign.add_argument("--cert", required=True, help="Signer certificate PEM")
+    sign.add_argument("--chain", required=True, help="Explicit local Root CA certificate PEM")
+    verify = commands.add_parser("verify", help="Validate one PDF signature offline")
+    verify.add_argument("--input", required=True)
+    verify.add_argument("--trust-root", required=True, help="Explicit local Root CA certificate PEM")
     args = parser.parse_args(argv)
     if args.command == "pki":
         try:
@@ -41,6 +54,22 @@ def main(argv=None) -> int:
         print(f"Created educational test PKI in {path}.")
         print("Private keys are encrypted PKCS#8 PEM. Keep this directory private.")
         return 0
+    if args.command == "sign":
+        target = Path(args.output)
+        if target.exists() or target.is_symlink() or not target.parent.is_dir():
+            parser.error("Output must be a new file in an existing directory.")
+        password = getpass("Signer key password: ")
+        try:
+            output = sign_pdf(args.input, args.output, args.key, args.cert, args.chain, password)
+        except SigningError as exc:
+            print(f"Signing failed: {exc}", file=sys.stderr)
+            return 1
+        print(f"Signed PDF: {output.name}")
+        return 0
+    if args.command == "verify":
+        report = verify_pdf(args.input, args.trust_root)
+        print(json.dumps(report, indent=2))
+        return 0 if report["overall_verdict"] == "ACCEPTED" else (1 if report["overall_verdict"] == "VERIFICATION_ERROR" else 3)
     try:
         details = inspect_certificate(args.certificate)
     except ValueError as exc:

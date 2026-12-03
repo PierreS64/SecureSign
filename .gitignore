@@ -16,6 +16,7 @@ dist/
 *.key
 *.password
 *.secret
+*.pdf
 test-pki/
 generated-pki/
 tmp/

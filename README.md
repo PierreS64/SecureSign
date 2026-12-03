@@ -1,6 +1,6 @@
 # SecureSign
 
-SecureSign is an **educational local PKI foundation** for a future PDF digital signature application. Day 16 implements a two-level test PKI and certificate inspection. It does **not** sign or verify PDF files yet; those are Day 17 goals. A cryptographic PDF signature is different from an inserted handwritten-signature image.
+SecureSign is an **educational PDF digital signature application** backed by a local two-level test PKI. Day 16 implemented PKI and certificate inspection; Day 17 adds actual CMS-backed PDF signing and offline verification using pyHanko. A cryptographic PDF signature is different from an inserted handwritten-signature image.
 
 ## Implemented in Day 16
 
@@ -12,7 +12,7 @@ SecureSign is an **educational local PKI foundation** for a future PDF digital s
 - Inspect public certificate metadata without claiming trust validation.
 - Reject existing output directories and use two interactive passwords; no password CLI arguments.
 
-The installed environment uses Python 3.12.10, cryptography 50.0.2, pyHanko 0.38.2 and pytest 9.2.0. pyHanko is reserved for Day 17 PDF integration; no PDF functionality is claimed here. No OpenSSL application, Windows trust-store change or system certificate installation is required.
+The installed environment uses Python 3.12.10, cryptography 50.0.2, pyHanko 0.38.2 and pytest 9.2.0. No OpenSSL application, Windows trust-store change or system certificate installation is required.
 
 ## Install and use
 
@@ -23,6 +23,9 @@ From the project directory in PowerShell:
 .\.venv\Scripts\securesign.exe --help
 .\.venv\Scripts\securesign.exe pki init --output-dir C:\path\to\new-test-pki
 .\.venv\Scripts\securesign.exe cert inspect C:\path\to\new-test-pki\signer-cert.pem
+.\.venv\Scripts\securesign.exe sign --input unsigned.pdf --output signed.pdf --key C:\path\to\new-test-pki\signer-key.pem --cert C:\path\to\new-test-pki\signer-cert.pem --chain C:\path\to\new-test-pki\root-cert.pem
+.\.venv\Scripts\securesign.exe verify --input signed.pdf --trust-root C:\path\to\new-test-pki\root-cert.pem
+.\.venv\Scripts\python.exe scripts\demo_pdf.py
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m pip check
 ```
@@ -31,8 +34,10 @@ The output directory **must not exist**. The CLI prompts for separate Root CA an
 
 ## Architecture and security boundary
 
-`key_management.py` generates RSA keys and encrypts PKCS#8 bytes. `certificates.py` builds X.509 certificates, checks basic issuance, creates a new output directory and inspects public certificates. `cli.py` handles arguments, interactive passwords and controlled errors. Tests use temporary directories and synthetic passwords. See [architecture](docs/architecture.md), [PKI design](docs/pki-design.md), and [security model](docs/security-model.md).
+`key_management.py` generates RSA keys and encrypts PKCS#8 bytes. `certificates.py` builds X.509 certificates, checks basic issuance, creates a new output directory and inspects public certificates. `signer.py` uses pyHanko to add one CMS signature; `verifier.py` checks the embedded signature with an explicit local Root, offline path validation and strict current-document coverage. `cli.py` handles arguments, interactive passwords and JSON results. Tests and demo use temporary directories and synthetic passwords/documents. See [architecture](docs/architecture.md), [PKI design](docs/pki-design.md), and [security model](docs/security-model.md).
 
-The test Root CA is **not** trusted by Windows or commercial software. Signature math, certificate path trust, validity at a chosen time, revocation and PDF modification policy are distinct questions. Day 17 will integrate pyHanko with an explicit application-specific trust root; it will not import the test CA into the Windows Trusted Root store. CRL, OCSP, trusted timestamps and production identity verification are outside this MVP. No legal/commercial equivalence is asserted.
+The test Root CA is **not** trusted by Windows or commercial software. Verification requires the Root certificate explicitly. JSON separates document integrity, cryptographic validity, certificate trust/validity, coverage and overall verdict. The strict policy rejects later incremental revisions even if the earlier signed bytes remain intact. Offline validation disables network fetching and uses soft-fail revocation handling; `revocation_status` remains `unknown_offline`, never “not revoked”. No trusted timestamp or historical signing-time proof is provided. CRL/OCSP fetching, production identity verification and legal/commercial equivalence are outside this MVP.
+
+CLI exits: `0` for successful signing or accepted verification, `1` for signing/verification processing errors, `2` for argparse usage errors, and `3` for a completed but rejected verification. Signing requires an interactive signer password; verification does not. Existing outputs are not overwritten, and the signed PDF is separate from the original. The demo creates no persistent key/PDF artifact.
 
 AI assistance was used for implementation and documentation. Verify all claims using the local tests and demonstrations before presenting the project.
