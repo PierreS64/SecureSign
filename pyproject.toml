@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "securesign-lab"
-version = "0.1.0"
-description = "Educational local PKI foundation for PDF digital signatures"
+version = "1.0.0"
+description = "Educational PDF signing and offline verification with a local test PKI"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = ["cryptography==50.0.2", "pyHanko==0.38.2"]

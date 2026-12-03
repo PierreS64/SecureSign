@@ -1,6 +1,6 @@
 # Local educational PKI design
 
-The two-level hierarchy is `SecureSign Test Root CA` → `SecureSign Test Document Signer`, both in organization `SecureSign Educational Lab`. No real person, employer or commercial CA identity is used. The Root is self-signed; the signer is issued by it. The Root certificate is the intended explicit application-specific trust anchor for Day 17, not a Windows system trust anchor.
+The two-level hierarchy is `SecureSign Test Root CA` → `SecureSign Test Document Signer`, both in organization `SecureSign Educational Lab`. No real person, employer or commercial CA identity is used. The Root is self-signed; the signer is issued by it. The Root certificate is supplied explicitly as the application-specific trust anchor during PDF verification, not installed as a Windows system trust anchor.
 
 Both keys use independent RSA-2048 key pairs with public exponent 65537. Certificates are signed with SHA-256 using the library's RSA X.509 signing implementation. Root validity is 3650 days and signer validity is 730 days from a UTC-aware start five minutes before generation; signer expiry precedes Root expiry. Serial numbers are generated randomly by cryptography. These are educational defaults, not a production certificate policy.
 

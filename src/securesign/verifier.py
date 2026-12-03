@@ -1,6 +1,7 @@
 """Offline PDF signature assessment with an explicit local trust root."""
 
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 import logging
 from pathlib import Path
 
@@ -12,6 +13,9 @@ from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign.validation import KeyUsageConstraints, validate_pdf_signature
 from pyhanko.sign.validation.status import SignatureCoverageLevel
 from pyhanko_certvalidator import ValidationContext
+
+
+MAX_VERIFY_PDF_BYTES = 20 * 1024 * 1024
 
 
 def _report(name: str, moment: datetime) -> dict:
@@ -47,7 +51,13 @@ def verify_pdf(input_path: str | Path, trust_root_path: str | Path,
             raise ValueError("Explicit trust root is not a supported Root CA.")
         root.public_key().verify(root.signature, root.tbs_certificate_bytes,
                                  padding.PKCS1v15(), root.signature_hash_algorithm)
-        with source.open("rb") as stream:
+        with source.open("rb") as input_stream:
+            pdf_bytes = input_stream.read(MAX_VERIFY_PDF_BYTES + 1)
+        if len(pdf_bytes) > MAX_VERIFY_PDF_BYTES:
+            report["overall_verdict"] = "UNSUPPORTED_DOCUMENT"
+            report["reasons"].append("PDF exceeds the 20 MiB verification limit.")
+            return report
+        with BytesIO(pdf_bytes) as stream:
             reader = PdfFileReader(stream, strict=True)
             if reader.security_handler is not None:
                 report["overall_verdict"] = "UNSUPPORTED_DOCUMENT"

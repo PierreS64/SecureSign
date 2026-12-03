@@ -2,9 +2,11 @@
 
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import pytest
+from pyhanko.sign import signers
 from pyhanko.pdf_utils.generic import (ArrayObject, DictionaryObject,
                                        NumberObject, StreamObject, pdf_name,
                                        pdf_string)
@@ -204,3 +206,75 @@ def test_signing_removes_only_its_partial_output_after_write_failure(signed_samp
                  root / "signer-cert.pem", root / "root-cert.pem", SIGNER_PASS)
     assert not target.exists()
     assert signed.read_bytes() == original
+
+
+def test_oversized_input_is_rejected_before_pdf_parsing(signed_sample, tmp_path):
+    _, _, root = signed_sample
+    oversized = tmp_path / "oversized.pdf"
+    with oversized.open("wb") as stream:
+        stream.seek(20 * 1024 * 1024)
+        stream.write(b"x")
+    with pytest.raises(SigningError, match="10 MiB"):
+        sign_pdf(oversized, tmp_path / "not-created.pdf", root / "signer-key.pem",
+                 root / "signer-cert.pem", root / "root-cert.pem", SIGNER_PASS)
+    report = verify_pdf(oversized, root / "root-cert.pem")
+    assert report["overall_verdict"] == "UNSUPPORTED_DOCUMENT"
+    assert "20 MiB" in report["reasons"][0]
+
+
+def test_malformed_root_and_corrupted_pdf_fail_closed(signed_sample, tmp_path):
+    _, signed, root = signed_sample
+    malformed_root = tmp_path / "malformed-root.pem"
+    malformed_root.write_text("not a certificate", encoding="utf-8")
+    report = verify_pdf(signed, malformed_root)
+    assert report["overall_verdict"] == "VERIFICATION_ERROR"
+    assert report["certificate_trust"] is None
+    malformed_pdf = tmp_path / "corrupted.pdf"
+    malformed_pdf.write_bytes(b"not a PDF")
+    report = verify_pdf(malformed_pdf, root / "root-cert.pem")
+    assert report["overall_verdict"] == "VERIFICATION_ERROR"
+    assert report["signature_present"] is False
+
+
+def test_root_ca_cannot_be_used_as_document_signer(signed_sample, tmp_path):
+    unsigned, _, root = signed_sample
+    with pytest.raises(SigningError, match="CA certificate cannot"):
+        sign_pdf(unsigned, tmp_path / "root-signed.pdf", root / "root-key.pem",
+                 root / "root-cert.pem", root / "root-cert.pem", ROOT_PASS)
+
+
+def test_second_embedded_signature_is_unsupported(signed_sample, tmp_path):
+    _, signed, root = signed_sample
+    signer = signers.SimpleSigner.load(
+        str(root / "signer-key.pem"), str(root / "signer-cert.pem"),
+        ca_chain_files=(str(root / "root-cert.pem"),),
+        key_passphrase=SIGNER_PASS.encode("utf-8"),
+    )
+    writer = IncrementalPdfFileWriter(BytesIO(signed.read_bytes()))
+    twice_signed = signers.PdfSigner(
+        signers.PdfSignatureMetadata(field_name="SecondSignature", md_algorithm="sha256"),
+        signer=signer,
+    ).sign_pdf(writer)
+    doubled = tmp_path / "twice-signed.pdf"
+    doubled.write_bytes(twice_signed.getvalue())
+    report = verify_pdf(doubled, root / "root-cert.pem")
+    assert report["signature_count"] == 2
+    assert report["overall_verdict"] == "UNSUPPORTED_DOCUMENT"
+
+
+def test_validation_context_disables_network_fetching(signed_sample, monkeypatch):
+    import securesign.verifier as verifier
+
+    _, signed, root = signed_sample
+    original_context = verifier.ValidationContext
+    settings = {}
+
+    def inspect_context(*args, **kwargs):
+        settings.update(kwargs)
+        return original_context(*args, **kwargs)
+
+    monkeypatch.setattr(verifier, "ValidationContext", inspect_context)
+    assert verify_pdf(signed, root / "root-cert.pem")["overall_verdict"] == "ACCEPTED"
+    assert settings["allow_fetching"] is False
+    assert settings["revocation_mode"] == "soft-fail"
+    assert len(settings["trust_roots"]) == 1

@@ -1,4 +1,4 @@
-"""Local test PKI and public certificate inspection CLI."""
+"""Local test PKI, PDF signing and offline verification CLI."""
 
 import argparse
 from getpass import getpass
@@ -20,7 +20,7 @@ def _read_password(label: str, parser: argparse.ArgumentParser) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="SecureSign educational local PKI")
+    parser = argparse.ArgumentParser(description="SecureSign educational PDF digital signatures")
     commands = parser.add_subparsers(dest="command", required=True)
     pki = commands.add_parser("pki", help="Manage the local test PKI")
     pki_commands = pki.add_subparsers(dest="pki_command", required=True)

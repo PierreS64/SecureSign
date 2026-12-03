@@ -1,6 +1,7 @@
 """Temporary synthetic PDF signing and offline verification demonstration."""
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
@@ -45,18 +46,31 @@ def main() -> None:
             writer = IncrementalPdfFileWriter(source)
             writer.set_info(DictionaryObject({pdf_name("/Producer"): pdf_string("Synthetic revision")}))
             writer.write(target)
-        for label, path, anchor in (
-            ("valid_trusted", signed, root / "root-cert.pem"),
-            ("unsigned", unsigned, root / "root-cert.pem"),
-            ("untrusted", signed, unrelated / "root-cert.pem"),
-            ("revised", revised, root / "root-cert.pem"),
+        tampered = directory / "tampered.pdf"
+        signed_bytes = signed.read_bytes()
+        marker = b"SecureSign lab"
+        if signed_bytes.count(marker) != 1:
+            raise RuntimeError("Synthetic signed marker was not unique.")
+        tampered.write_bytes(signed_bytes.replace(marker, b"SecureSign bad", 1))
+        future = datetime.now(UTC) + timedelta(days=800)
+        for label, path, anchor, expected, moment in (
+            ("valid_trusted", signed, root / "root-cert.pem", "ACCEPTED", None),
+            ("unsigned", unsigned, root / "root-cert.pem", "UNSIGNED", None),
+            ("untrusted", signed, unrelated / "root-cert.pem", "UNTRUSTED_CERTIFICATE", None),
+            ("tampered", tampered, root / "root-cert.pem", "INVALID_INTEGRITY", None),
+            ("revised", revised, root / "root-cert.pem", "DOCUMENT_MODIFIED", None),
+            ("expired_at_future_time", signed, root / "root-cert.pem", "CERTIFICATE_TIME_INVALID", future),
         ):
-            report = verify_pdf(path, anchor)
+            report = verify_pdf(path, anchor, moment=moment)
+            if report["overall_verdict"] != expected:
+                raise RuntimeError(f"Unexpected {label} verification outcome.")
             print(json.dumps({"scenario": label, "overall_verdict": report["overall_verdict"],
                               "document_integrity": report["document_integrity"],
                               "cryptographic_validity": report["cryptographic_validity"],
                               "certificate_trust": report["certificate_trust"],
+                              "certificate_validity": report["certificate_validity"],
                               "signature_coverage": report["signature_coverage"],
+                              "document_modified": report["document_modified"],
                               "revocation_status": report["revocation_status"]}))
         print("Temporary synthetic documents and keys removed on exit.")
 

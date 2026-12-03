@@ -1,1 +1,1 @@
-"""Local educational PKI for future PDF signing."""
+"""Educational local PKI, PDF signing and offline verification."""

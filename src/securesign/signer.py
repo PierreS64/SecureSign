@@ -34,9 +34,10 @@ def sign_pdf(input_path: str | Path, output_path: str | Path, key_path: str | Pa
     if not target.parent.is_dir():
         raise SigningError("Output parent directory does not exist.")
     try:
-        if source.stat().st_size > MAX_PDF_BYTES:
+        with source.open("rb") as stream:
+            pdf_bytes = stream.read(MAX_PDF_BYTES + 1)
+        if len(pdf_bytes) > MAX_PDF_BYTES:
             raise SigningError("Input PDF exceeds the 10 MiB limit.")
-        pdf_bytes = source.read_bytes()
         root = x509.load_pem_x509_certificate(Path(root_path).read_bytes())
         cert = x509.load_pem_x509_certificate(Path(cert_path).read_bytes())
         key = load_encrypted_private_pem(Path(key_path).read_bytes(), password)
