@@ -28,6 +28,12 @@ Verification:  signed PDF + explicitly selected Root certificate
                -> pyHanko integrity/path/modification checks -> policy -> public JSON verdict
 ```
 
+## Repository layout
+
+- `src/securesign/`: local PKI, certificate checks, PDF signing, offline verification, and CLI.
+- `tests/` and `scripts/`: synthetic regression scenarios and temporary-directory demonstrations.
+- `docs/`: architecture, PKI design, security model, and historical release notes.
+
 ## Install and use
 
 From the project directory in PowerShell:
@@ -67,3 +73,7 @@ CLI exits: `0` for successful signing or accepted verification, `1` for signing/
 AI assistance was used for implementation and documentation. Verify all claims using the local tests and demonstrations before presenting the project.
 
 See [release notes](docs/release-notes.md) for the local v1.0.0 test and packaging record. Possible future work includes reviewed revocation evidence, trusted timestamps, long-term validation, hardware-backed keys and multiple-signature support; none is implemented here. This release does not claim PAdES compliance or legally recognized signatures.
+
+## License
+
+Original SecureSign project material is licensed under the [MIT License](LICENSE), added after the local `v1.0.0` release tag. The `cryptography` and `pyHanko` dependencies retain their own licenses. Generated test keys, certificates and PDFs are not included in this repository.
